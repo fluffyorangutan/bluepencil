@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<title>Bluepencil</title>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+  /* Bluepencil is a fixed dark proofing-desk workspace, deliberately single-theme
+     like InDesign/Photoshop chrome. paper stays the constant, the room around it doesn't. */
+  :root{
+    --canvas-bg:#1c1b1a;
+    --panel-bg:#232120;
+    --panel-bg-raised:#2a2725;
+    --border:#3a3532;
+    --paper:#faf7f1;
+    --ink-on-dark:#e9e3d8;
+    --ink-on-dark-dim:#a89f92;
+    --ink-on-paper:#211d18;
+    --accent:#5b84b8;
+    --accent-dim:#3d4f66;
+    --utility:#b49a6c;
+    --notice-bg:#3a2f1c;
+    --notice-ink:#d3a75c;
+    --danger:#c1614f;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:var(--canvas-bg);
+    color:var(--ink-on-dark);
+    font-family:"IBM Plex Sans", system-ui, sans-serif;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  ::selection{ background:var(--accent); color:#fff; }
+
+  button{
+    font-family:inherit;
+    font-size:12.5px;
+    color:var(--ink-on-dark);
+    background:var(--panel-bg-raised);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:6px 10px;
+    cursor:pointer;
+    line-height:1;
+  }
+  button:hover{ border-color:var(--accent); color:#fff; }
+  button:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  button:disabled:hover{ border-color:var(--border); color:var(--ink-on-dark); }
+  button.primary{ background:var(--accent-dim); border-color:var(--accent); color:#fff; }
+  button.primary:hover{ background:var(--accent); }
+  /* every control is at least 44px tall, so it is easy to hit */
+  .topbar button, .rail button.pagebtn, .saveas button{ min-height:44px; }
+  .zoomctl button{ min-width:44px; }
+
+  /* ---------- save as dialog ---------- */
+  .saveas{
+    width:460px;
+    background:var(--panel-bg);
+    color:var(--ink-on-dark);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:28px 28px 24px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .saveas::backdrop{ background:rgba(28,27,26,.65); }
+  .saveas form{ display:flex; flex-direction:column; gap:20px; margin:0; }
+  .saveas h2{
+    font-family:"Source Serif 4", serif;
+    font-weight:600;
+    font-size:22px;
+    margin:0 0 4px;
+  }
+  .saveas .meta{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11.5px;
+    color:var(--ink-on-dark-dim);
+  }
+  .saveas .opts{ display:flex; flex-direction:column; gap:8px; }
+  .saveas .opt{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    min-height:56px;
+    padding:10px 14px;
+    border:1px solid var(--border);
+    border-radius:4px;
+    cursor:pointer;
+  }
+  .saveas .opt:has(input:checked){ border-color:var(--accent); background:var(--panel-bg-raised); }
+  .saveas .opt:has(input:focus-visible){ outline:2px solid var(--accent); outline-offset:1px; }
+  .saveas .opt input{ appearance:none; width:18px; height:18px; margin:0; border-radius:50%; border:1px solid var(--ink-on-dark-dim); flex:none; }
+  .saveas .opt input:checked{ border-color:var(--accent); background:var(--accent); box-shadow:inset 0 0 0 4px var(--panel-bg-raised); }
+  .saveas .opt b{ display:block; font-size:14px; font-weight:500; }
+  .saveas .opt small{ display:block; font-size:12.5px; color:var(--ink-on-dark-dim); margin-top:2px; }
+  .saveas .actions{ display:flex; justify-content:flex-end; gap:8px; padding-top:4px; }
+  .saveas .actions button{ font-size:13px; padding:12px 16px; }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    flex:none;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:9px 14px;
+    background:var(--panel-bg);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{
+    font-weight:600;
+    font-size:14px;
+    letter-spacing:.01em;
+    display:flex;
+    align-items:center;
+    gap:7px;
+    white-space:nowrap;
+  }
+  .brand .mark{
+    width:9px; height:9px; border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 0 3px var(--accent-dim);
+    flex:none;
+  }
+  .filename{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11.5px;
+    color:var(--ink-on-dark-dim);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    max-width:220px;
+  }
+  .spacer{ flex:1; }
+  .zoomctl{ display:flex; align-items:center; gap:6px; }
+  .zoomctl .pct{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:12px;
+    color:var(--ink-on-dark-dim);
+    width:44px;
+    text-align:center;
+  }
+
+  /* ---------- body layout ---------- */
+  .body{ flex:1; display:flex; min-height:0; }
+
+  .rail{
+    flex:none;
+    width:66px;
+    background:var(--panel-bg);
+    border-right:1px solid var(--border);
+    overflow-y:auto;
+    padding:8px 0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:3px;
+  }
+  .rail button.pagebtn{
+    width:44px;
+    background:transparent;
+    border:1px solid transparent;
+    color:var(--ink-on-dark-dim);
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11.5px;
+    padding:5px 0;
+    position:relative;
+  }
+  .rail button.pagebtn.current{
+    background:var(--accent-dim);
+    border-color:var(--accent);
+    color:#fff;
+  }
+  /* a small dot marks pages that hold edits */
+  .rail button.pagebtn.has-edits::after{
+    content:"";
+    position:absolute;
+    right:4px; top:50%;
+    width:5px; height:5px;
+    margin-top:-2.5px;
+    border-radius:50%;
+    background:var(--utility);
+  }
+  .rail .hint{
+    font-size:10px;
+    color:var(--ink-on-dark-dim);
+    text-align:center;
+    padding:6px 4px;
+    line-height:1.4;
+  }
+
+  .stage{
+    flex:1;
+    overflow:auto;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding:36px;
+    position:relative;
+  }
+  .stage.dragging{ outline:2px dashed var(--accent); outline-offset:-6px; }
+
+  /* ---------- drop / empty state ---------- */
+  .dropzone{
+    margin:auto;
+    width:min(560px, 90%);
+    border:1.5px dashed var(--border);
+    border-radius:10px;
+    padding:44px 32px;
+    text-align:center;
+    background:var(--panel-bg);
+  }
+  .dropzone.dragging{ border-color:var(--accent); background:var(--panel-bg-raised); }
+  .dropzone h1{
+    font-family:"Source Serif 4", serif;
+    font-weight:600;
+    font-size:23px;
+    margin:0 0 8px;
+    color:var(--ink-on-dark);
+  }
+  .dropzone p{
+    font-size:13px;
+    color:var(--ink-on-dark-dim);
+    line-height:1.6;
+    margin:0 0 20px;
+    text-wrap:balance;
+  }
+  .dropzone .filepick{ display:inline-block; }
+
+  /* ---------- page / canvas / text layer ---------- */
+  .page{
+    position:relative;
+    background:var(--paper);
+    box-shadow:0 18px 44px rgba(0,0,0,.5), 0 2px 0 rgba(0,0,0,.3);
+    flex:none;
+  }
+  .page.busy{ opacity:.6; }
+  .page-canvas{ position:absolute; top:0; left:0; display:block; }
+  .textLayer{
+    position:absolute; inset:0;
+    line-height:1;
+    text-align:initial;
+    overflow:hidden;
+  }
+  .textLayer span, .textLayer br{
+    color:transparent;
+    position:absolute;
+    white-space:pre;
+    cursor:text;
+    transform-origin:0% 0%;
+  }
+  /* a line being edited, or already edited, is drawn by the browser on a paper patch
+     that covers the printed pixels underneath. nothing on the canvas is destroyed. */
+  .textLayer span.live,
+  .textLayer span.edited{
+    color:var(--ink-on-paper);
+    background:var(--paper);
+    box-shadow:0 0 0 2px var(--paper);
+    outline:none;
+  }
+  .textLayer span.edited{
+    box-shadow:0 0 0 2px var(--paper), 0 3px 0 0 var(--accent);
+  }
+  .textLayer span.live{
+    box-shadow:0 0 0 2px var(--paper), 0 0 0 3px var(--accent);
+  }
+
+  /* ---------- status strip ---------- */
+  .statusbar{
+    flex:none;
+    display:flex;
+    align-items:center;
+    gap:18px;
+    padding:6px 14px;
+    background:var(--panel-bg);
+    border-top:1px solid var(--border);
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11px;
+    color:var(--ink-on-dark-dim);
+  }
+  .statusbar b{ color:var(--utility); font-weight:500; }
+  .statusbar .tip{ margin-left:auto; }
+  .statusbar a.credits{ color:var(--ink-on-dark-dim); }
+  .statusbar a.credits:hover{ color:var(--ink-on-dark); }
+
+  /* ---------- print ---------- */
+  #printRoot{ display:none; }
+  #printRoot .pp{
+    position:relative;
+    overflow:hidden;
+    background:#fff;
+    break-after:page;
+    page-break-after:always;
+  }
+  #printRoot .pp:last-child{ break-after:auto; page-break-after:auto; }
+  #printRoot .pp img{ position:absolute; top:0; left:0; width:100%; height:100%; display:block; }
+  #printRoot .textLayer span.edited{
+    color:#000;
+    background:#fff;
+    box-shadow:0 0 0 2px #fff;
+  }
+  @media print{
+    html, body{ height:auto; overflow:visible; display:block; background:#fff; }
+    body > *:not(#printRoot){ display:none !important; }
+    #printRoot{ display:block; }
+  }
+</style>
+
+<style id="print-page-size">
+  @page{ margin:0; }
+</style>
+
+<div class="topbar">
+  <div class="brand"><span class="mark"></span>Bluepencil</div>
+  <div class="filename" id="filename">no file open</div>
+  <div class="spacer"></div>
+  <div class="zoomctl">
+    <button id="zoomOut" title="Zoom out">−</button>
+    <span class="pct" id="zoomPct">100%</span>
+    <button id="zoomIn" title="Zoom in">+</button>
+  </div>
+  <button class="primary" id="saveAsBtn" disabled>Save as…</button>
+</div>
+
+<div class="body">
+  <div class="rail" id="rail">
+    <div class="hint">open a pdf<br>to see pages</div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="dropzone" id="dropzone">
+      <h1>Drop in a book proof</h1>
+      <p>Bluepencil opens a PDF exactly as designed. Drop caps, sidebars, footnotes, wrapped images, all of it. Click any line of text to correct it in place. Everything you don't touch stays pixel-true to the original.</p>
+      <label class="filepick">
+        <input type="file" id="fileInput" accept="application/pdf,.pdf" style="display:none">
+        <button class="primary" onclick="document.getElementById('fileInput').click()" type="button">Choose a PDF…</button>
+      </label>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span id="statPage">·</span>
+  <span id="statSize">·</span>
+  <span id="statLines">·</span>
+  <span id="statEdits">0 lines edited</span>
+  <span class="tip" id="statTip">click any line of the page to correct it</span>
+  <a class="credits" href="CREDITS.md">credits</a>
+  <span id="stamp"></span>
+</div>
+
+<dialog class="saveas" id="saveAs">
+  <form method="dialog">
+    <div>
+      <h2>Save as</h2>
+      <div class="meta" id="saveMeta"></div>
+    </div>
+    <div class="opts">
+      <label class="opt">
+        <input type="radio" name="fmt" value="pdf" checked>
+        <span><b>PDF</b><small>looks the same as the original, with your fixes. Opens the print window; pick Save as PDF there</small></span>
+      </label>
+      <label class="opt">
+        <input type="radio" name="fmt" value="docx">
+        <span><b>Word</b><small>text you can keep editing in Word or Pages. The layout may shift a little</small></span>
+      </label>
+    </div>
+    <div class="actions">
+      <button type="submit" value="cancel">Cancel</button>
+      <button type="submit" value="save" class="primary" id="saveGo">Save PDF</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="printRoot"></div>
+
+<script src="version.js"></script>
+<script>
+  // the release stamp · VERSION is the one place it is kept, version.js its copy for a page opened from disk
+  document.getElementById('stamp').textContent = window.VERSION || 'owed · version';
+</script>
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const OUTPUT_SCALE = window.devicePixelRatio || 1;
+  const CSS_PX_PER_PT = 96 / 72;   // css inches are 96px, pdf points are 72 per inch
+  const PRINT_RASTER = 2;          // extra sharpness for the printed page image
+
+  const state = {
+    pdf:null,
+    pageNum:1,
+    zoom:1,
+    renderId:0,
+    printing:false,
+    // edits[pageNum] = Map(lineIndex -> newText). survives page switches, zoom, and print.
+    edits:{},
+  };
+
+  const els = {
+    stage: document.getElementById('stage'),
+    dropzone: document.getElementById('dropzone'),
+    fileInput: document.getElementById('fileInput'),
+    filename: document.getElementById('filename'),
+    rail: document.getElementById('rail'),
+    zoomPct: document.getElementById('zoomPct'),
+    zoomIn: document.getElementById('zoomIn'),
+    zoomOut: document.getElementById('zoomOut'),
+    saveAsBtn: document.getElementById('saveAsBtn'),
+    saveAs: document.getElementById('saveAs'),
+    saveMeta: document.getElementById('saveMeta'),
+    saveGo: document.getElementById('saveGo'),
+    statPage: document.getElementById('statPage'),
+    statSize: document.getElementById('statSize'),
+    statLines: document.getElementById('statLines'),
+    statEdits: document.getElementById('statEdits'),
+    statTip: document.getElementById('statTip'),
+    printStyle: document.getElementById('print-page-size'),
+    printRoot: document.getElementById('printRoot'),
+  };
+
+  const measureCtx = document.createElement('canvas').getContext('2d');
+
+  // ---- file loading ----
+  els.fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) loadFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  // drop works on the whole stage, before and after a file is open
+  ['dragover','dragenter'].forEach(evt =>
+    els.stage.addEventListener(evt, e => {
+      e.preventDefault();
+      els.stage.classList.add('dragging');
+      els.dropzone.classList.add('dragging');
+    })
+  );
+  ['dragleave','drop'].forEach(evt =>
+    els.stage.addEventListener(evt, e => {
+      e.preventDefault();
+      els.stage.classList.remove('dragging');
+      els.dropzone.classList.remove('dragging');
+    })
+  );
+  els.stage.addEventListener('drop', e => {
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) loadFile(f);
+    else setTip('that is not a pdf');
+  });
+
+  function isPdfFile(f){ return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); }
+
+  // ?pdf=<same-origin url> opens a file straight away. handy for testing.
+  (async () => {
+    const src = new URLSearchParams(location.search).get('pdf');
+    if (!src) return;
+    try {
+      const r = await fetch(src);
+      const blob = await r.blob();
+      loadFile(new File([blob], src.split('/').pop() || 'file.pdf', { type:'application/pdf' }));
+    } catch(err){ setTip('could not fetch ' + src); }
+  })();
+
+  async function loadFile(file){
+    if (!isPdfFile(file)) { setTip('that is not a pdf'); return; }
+    const n = countEdits();
+    if (n > 0 && !confirm(`Open ${file.name}? Your ${n} edited line${n===1?'':'s'} will be lost.`)) return;
+
+    let pdf;
+    try{
+      const buf = await file.arrayBuffer();
+      pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    } catch(err){
+      alert("That file didn't open. It may be damaged or password-protected.");
+      return;
+    }
+    if (state.pdf) { try { state.pdf.destroy(); } catch(e){} }
+    state.pdf = pdf;
+    state.pageNum = 1;
+    state.zoom = 1;
+    state.edits = {};
+    els.zoomPct.textContent = '100%';
+    els.filename.textContent = file.name;
+    els.filename.title = file.name;
+    buildRail();
+    if (els.dropzone.parentNode) els.dropzone.remove();
+    els.saveAsBtn.disabled = false;
+    updateEditCount();
+    setTip('click any line of the page to correct it');
+    await renderPage(state.pageNum);
+  }
+
+  // ---- rail ----
+  function buildRail(){
+    els.rail.innerHTML = '';
+    for(let n=1; n<=state.pdf.numPages; n++){
+      const b = document.createElement('button');
+      b.className = 'pagebtn' + (n===state.pageNum ? ' current' : '');
+      b.textContent = n;
+      b.dataset.n = n;
+      b.title = 'page ' + n;
+      b.addEventListener('click', () => goToPage(n));
+      els.rail.appendChild(b);
+    }
+  }
+
+  function markRail(){
+    [...els.rail.querySelectorAll('.pagebtn')].forEach(b => {
+      const n = Number(b.dataset.n);
+      b.classList.toggle('current', n === state.pageNum);
+      b.classList.toggle('has-edits', !!(state.edits[n] && state.edits[n].size));
+      if (n === state.pageNum) b.scrollIntoView({ block:'nearest' });
+    });
+  }
+
+  function goToPage(n){
+    if (!state.pdf) return;
+    n = Math.max(1, Math.min(state.pdf.numPages, n));
+    if (n === state.pageNum) return;
+    commitActive();
+    state.pageNum = n;
+    renderPage(n);
+  }
+
+  // ---- zoom ----
+  els.zoomIn.addEventListener('click', () => setZoom(state.zoom + 0.25));
+  els.zoomOut.addEventListener('click', () => setZoom(state.zoom - 0.25));
+  function setZoom(z){
+    z = Math.max(0.5, Math.min(3, Math.round(z * 100) / 100));
+    if (z === state.zoom) return;
+    commitActive();
+    state.zoom = z;
+    els.zoomPct.textContent = Math.round(state.zoom * 100) + '%';
+    if (state.pdf) renderPage(state.pageNum);
+  }
+
+  // ---- keyboard ----
+  document.addEventListener('keydown', e => {
+    if (!state.pdf) return;
+    if (els.saveAs.open) return;             // the dialog owns the keys while it is open
+    if (isEditing()) return;                 // arrows must move the caret, not the page
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goToPage(state.pageNum + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToPage(state.pageNum - 1); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(state.zoom + 0.25); }
+    else if (e.key === '-') { e.preventDefault(); setZoom(state.zoom - 0.25); }
+  });
+
+  window.addEventListener('beforeunload', e => {
+    if (countEdits() > 0) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---- render ----
+  // builds a page (canvas + text layer) inside `host` at `scale`.
+  // returns the text spans, each tagged with its line index, font, and width.
+  async function buildPage(pageNum, scale, host, opts = {}){
+    const page = await state.pdf.getPage(pageNum);
+    const viewport = page.getViewport({ scale });
+    const raster = opts.raster || OUTPUT_SCALE;
+
+    host.style.width = viewport.width + 'px';
+    host.style.height = viewport.height + 'px';
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'page-canvas';
+    canvas.width = Math.floor(viewport.width * raster);
+    canvas.height = Math.floor(viewport.height * raster);
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+    const ctx = canvas.getContext('2d');
+
+    const textLayerDiv = document.createElement('div');
+    textLayerDiv.className = 'textLayer';
+    textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
+
+    host.appendChild(canvas);
+    host.appendChild(textLayerDiv);
+
+    const renderTransform = raster !== 1 ? [raster,0,0,raster,0,0] : null;
+    // 'print' intent draws with timers, not animation frames, so a hidden tab can't stall it
+    await page.render({ canvasContext: ctx, viewport, transform: renderTransform, intent: opts.intent || 'display' }).promise;
+
+    const textContent = await page.getTextContent();
+    const textDivs = [];
+    await pdfjsLib.renderTextLayer({
+      textContentSource: textContent,
+      container: textLayerDiv,
+      viewport,
+      textDivs,
+    }).promise;
+
+    // pdf.js pushes one span per text item, in order. tag each span with what we need later.
+    const items = textContent.items.filter(it => it.str !== undefined);
+    const spans = [];
+    textDivs.forEach((span, i) => {
+      const item = items[i];
+      if (!item || !span.parentNode) return;
+      span.dataset.i = i;
+      span.dataset.font = item.fontName || '';
+      span.dataset.w = item.width || 0;
+      span.dataset.orig = item.str;
+      spans.push(span);
+    });
+
+    return { page, viewport, canvas, ctx, textLayerDiv, spans, lineCount: spans.length };
+  }
+
+  async function renderPage(pageNum){
+    const myId = ++state.renderId;
+    markRail();
+
+    const old = els.stage.querySelector('.page');
+    if (old) old.classList.add('busy');
+
+    const pageWrap = document.createElement('div');
+    pageWrap.className = 'page';
+
+    let built;
+    try {
+      built = await buildPage(pageNum, state.zoom, pageWrap);
+    } catch(err){
+      console.error(err);
+      setTip('could not draw page ' + pageNum);
+      return;
+    }
+    if (myId !== state.renderId) return;   // a newer render already replaced this one
+
+    // re-apply this page's edits
+    const edits = state.edits[pageNum];
+    built.spans.forEach(span => {
+      if (edits && edits.has(span.dataset.i)) {
+        span.textContent = edits.get(span.dataset.i);
+        span.classList.add('edited');
+        fitSpan(span, state.zoom);
+      }
+      span.addEventListener('mousedown', e => activateSpan(span, e));
+    });
+
+    els.stage.innerHTML = '';
+    els.stage.appendChild(pageWrap);
+
+    const widthIn = (built.viewport.width / state.zoom / 72).toFixed(2);
+    const heightIn = (built.viewport.height / state.zoom / 72).toFixed(2);
+    els.statPage.innerHTML = `page <b>${pageNum}</b> / ${state.pdf.numPages}`;
+    els.statSize.innerHTML = `<b>${widthIn}×${heightIn} in</b>`;
+    els.statLines.innerHTML = `<b>${built.lineCount}</b> text lines`;
+  }
+
+  // ---- fitting an edited line ----
+  // swap the span to the pdf's own embedded font, then stretch it so the line
+  // is exactly as wide as the printed one. pdf.js measured with a stand-in font.
+  function fitSpan(span, scale){
+    if (!span.dataset.tf) {
+      span.dataset.tf = span.style.transform || '';
+      span.dataset.ff = span.style.fontFamily || 'serif';
+    }
+    const fallback = span.dataset.ff;
+    const fontName = span.dataset.font;
+    const family = fontName ? `"${fontName}", ${fallback}` : fallback;
+    span.style.fontFamily = family;
+
+    const m = (span.style.fontSize || '').match(/([\d.]+)px/);
+    const fontPx = m ? parseFloat(m[1]) * scale : 12 * scale;
+    const targetW = parseFloat(span.dataset.w || 0) * scale;
+    const text = span.textContent;
+
+    const rot = (span.dataset.tf.match(/rotate\([^)]*\)/) || [''])[0];
+    let sx = 1, ws = 0;
+    if (targetW > 0 && text.length > 0) {
+      measureCtx.font = `${fontPx}px ${family}`;
+      const w = measureCtx.measureText(text).width;
+      const gaps = (text.match(/ /g) || []).length;
+      if (w > 0) {
+        // a justified line is wider than its natural width. a typesetter opens the
+        // word gaps, not the letters. we do the same, inside normal limits.
+        // if the text got much shorter or longer, the line goes ragged instead.
+        if (gaps > 0) {
+          ws = (targetW - w) / gaps;
+          if (ws > 0.6 * fontPx || ws < -0.1 * fontPx) ws = 0;
+        } else {
+          sx = targetW / w;
+          if (Math.abs(sx - 1) > 0.15 || Math.abs(sx - 1) < 0.02) sx = 1;
+        }
+      }
+    }
+    span.style.wordSpacing = ws ? ws.toFixed(3) + 'px' : '';
+    span.style.transform = `${rot} scaleX(${sx.toFixed(4)})`.trim();
+    // the box always covers the whole printed line, even when the new text is shorter
+    span.style.minWidth = targetW > 0 ? (targetW / sx).toFixed(2) + 'px' : '';
+  }
+
+  function unfitSpan(span){
+    if (span.dataset.tf === undefined) return;
+    span.style.transform = span.dataset.tf;
+    span.style.fontFamily = span.dataset.ff;
+    span.style.wordSpacing = '';
+    span.style.minWidth = '';
+  }
+
+  // ---- editing ----
+  let activeSpan = null;
+
+  function isEditing(){ return !!activeSpan && document.activeElement === activeSpan; }
+
+  function activateSpan(span, e){
+    if (state.printing) return;
+    if (span === activeSpan) return;         // browser handles caret placement in a live line
+    if (e.button !== 0) return;
+    commitActive();
+
+    activeSpan = span;
+    span.classList.add('live');
+    fitSpan(span, state.zoom);
+    span.contentEditable = 'plaintext-only';
+    if (span.contentEditable !== 'plaintext-only') span.contentEditable = 'true';
+    span.spellcheck = false;
+    span.focus({ preventScroll:true });
+
+    // put the caret where the click landed, not at the end, and never select the whole line
+    const x = e.clientX, y = e.clientY;
+    requestAnimationFrame(() => placeCaret(span, x, y));
+
+    span.addEventListener('input', onInput);
+    span.addEventListener('beforeinput', onBeforeInput);
+    span.addEventListener('keydown', onKey);
+    span.addEventListener('paste', onPaste);
+    span.addEventListener('blur', onBlur);
+    setTip('enter = done · esc = undo this line');
+  }
+
+  function onBeforeInput(e){
+    // a line is one line. no paragraph or line breaks, whatever produced them.
+    if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+      e.preventDefault();
+      this.blur();
+    }
+  }
+
+  function placeCaret(span, x, y){
+    const sel = window.getSelection();
+    let range = null;
+    if (document.caretRangeFromPoint) {
+      range = document.caretRangeFromPoint(x, y);
+    } else if (document.caretPositionFromPoint) {
+      const p = document.caretPositionFromPoint(x, y);
+      if (p) { range = document.createRange(); range.setStart(p.offsetNode, p.offset); }
+    }
+    if (!range || !span.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(span);
+      range.collapse(false);
+    }
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function onInput(){
+    const span = this;
+    // a line is one line. strip anything that would break it.
+    if (span.querySelector('*') || /\n/.test(span.textContent)) {
+      const t = span.textContent.replace(/\n/g, ' ');
+      span.textContent = t;
+      placeCaretEnd(span);
+    }
+    recordEdit(span);
+    fitSpan(span, state.zoom);   // re-justify as you type, like a typesetter would
+  }
+
+  function onPaste(e){
+    e.preventDefault();
+    const t = (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\s*\n\s*/g, ' ');
+    document.execCommand('insertText', false, t);
+  }
+
+  function onKey(e){
+    if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      this.textContent = this.dataset.orig;
+      recordEdit(this);
+      this.blur();
+    }
+  }
+
+  function onBlur(){ commitActive(); }
+
+  function placeCaretEnd(span){
+    const r = document.createRange();
+    r.selectNodeContents(span);
+    r.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  function recordEdit(span){
+    const n = state.pageNum;
+    const text = span.textContent;
+    if (!state.edits[n]) state.edits[n] = new Map();
+    if (text === span.dataset.orig) state.edits[n].delete(span.dataset.i);
+    else state.edits[n].set(span.dataset.i, text);
+    if (!state.edits[n].size) delete state.edits[n];
+    updateEditCount();
+  }
+
+  // finish the live line. changed lines stay drawn on paper; untouched lines go back to invisible.
+  function commitActive(){
+    const span = activeSpan;
+    if (!span) return;
+    activeSpan = null;
+    span.removeEventListener('input', onInput);
+    span.removeEventListener('beforeinput', onBeforeInput);
+    span.removeEventListener('keydown', onKey);
+    span.removeEventListener('paste', onPaste);
+    span.removeEventListener('blur', onBlur);
+    span.contentEditable = 'false';
+    span.classList.remove('live');
+    recordEdit(span);
+    if (span.textContent === span.dataset.orig) {
+      span.classList.remove('edited');
+      unfitSpan(span);
+    } else {
+      span.classList.add('edited');
+      fitSpan(span, state.zoom);
+    }
+    markRail();
+    setTip('click any line of the page to correct it');
+  }
+
+  function countEdits(){
+    let n = 0;
+    for (const k in state.edits) n += state.edits[k].size;
+    return n;
+  }
+
+  function updateEditCount(){
+    const n = countEdits();
+    const pages = Object.keys(state.edits).length;
+    els.statEdits.textContent = `${n} line${n===1?'':'s'} edited` + (pages > 1 ? ` on ${pages} pages` : '');
+  }
+
+  function setTip(t){ els.statTip.textContent = t; }
+
+  // ---- save as ----
+  els.saveAsBtn.addEventListener('click', () => {
+    if (!state.pdf) return;
+    commitActive();
+    const n = countEdits();
+    els.saveMeta.textContent = `${els.filename.textContent} · ${state.pdf.numPages} page${state.pdf.numPages===1?'':'s'} · ${n} line${n===1?'':'s'} edited`;
+    els.saveAs.showModal();
+  });
+  els.saveAs.addEventListener('change', () => {
+    els.saveGo.textContent = chosenFormat() === 'docx' ? 'Save Word' : 'Save PDF';
+  });
+  // the form closes the dialog itself (method=dialog). run the export once it has closed.
+  els.saveAs.querySelector('form').addEventListener('submit', e => {
+    const choice = e.submitter ? e.submitter.value : 'cancel';
+    if (choice !== 'save') return;
+    const fmt = chosenFormat();
+    setTimeout(() => { if (fmt === 'docx') exportWord(); else exportPdf(); }, 0);
+  });
+  function chosenFormat(){
+    const r = els.saveAs.querySelector('input[name=fmt]:checked');
+    return r ? r.value : 'pdf';
+  }
+
+  // ---- export: word ----
+  // a .docx is a zip of xml files. the zip is written here, uncompressed, so nothing else needs loading.
+  async function exportWord(){
+    if (!state.pdf) return;
+    els.saveAsBtn.disabled = true;
+    try {
+      const blob = await buildWordBlob(p => setTip(`reading page ${p} / ${state.pdf.numPages}…`));
+      const name = els.filename.textContent.replace(/\.pdf$/i, '') + '.docx';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setTip(`saved ${name}`);
+    } catch(err){
+      console.error(err);
+      alert('Could not write the Word file. ' + (err && err.message ? err.message : ''));
+      setTip('click any line of the page to correct it');
+    } finally {
+      els.saveAsBtn.disabled = false;
+    }
+  }
+
+  async function buildWordBlob(onPage){
+    const body = [];
+    let pageW = 612, pageH = 792;
+    for (let n = 1; n <= state.pdf.numPages; n++) {
+      if (onPage) onPage(n);
+      const page = await state.pdf.getPage(n);
+      const vp = page.getViewport({ scale: 1 });
+      if (n === 1) { pageW = vp.width; pageH = vp.height; }
+      const paras = await pageParagraphs(page, n);
+      if (n > 1) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      for (const para of paras) body.push(paraXml(para));
+    }
+    const twips = v => Math.round(v * 20);
+    const sect = `<w:sectPr><w:pgSz w:w="${twips(pageW)}" w:h="${twips(pageH)}"${pageW > pageH ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`;
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}"><w:body>${body.join('')}${sect}</w:body></w:document>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+    return zipStore([
+      { name: '[Content_Types].xml', text: contentTypes },
+      { name: '_rels/.rels', text: rels },
+      { name: 'word/document.xml', text: document },
+      { name: 'word/_rels/document.xml.rels', text: docRels },
+      { name: 'word/styles.xml', text: styles },
+    ]);
+  }
+
+  // one page -> paragraphs. text items that share a baseline make a line.
+  // lines make a paragraph until the gap grows, the size changes, a line is indented,
+  // or the line before ended short. edited lines take their new text.
+  async function pageParagraphs(page, n){
+    // loading the operator list loads the fonts, so their real names (Helvetica-Bold) can be read
+    try { await page.getOperatorList(); } catch(e){}
+    const tc = await page.getTextContent();
+    const edits = state.edits[n];
+    const items = tc.items.filter(it => it.str !== undefined);
+    const lines = [];
+    items.forEach((it, i) => {
+      const text = (edits && edits.has(String(i))) ? edits.get(String(i)) : it.str;
+      if (!text) return;
+      const t = it.transform;
+      const x = t[4], y = t[5];
+      const size = Math.round((Math.hypot(t[2], t[3]) || 10) * 2) / 2;
+      const style = tc.styles[it.fontName] || {};
+      let real = '';
+      try { const f = page.commonObjs.has(it.fontName) ? page.commonObjs.get(it.fontName) : null; real = f ? (f.name || '') : ''; } catch(e){}
+      const fname = (real + ' ' + (style.fontFamily || '')).toLowerCase();
+      const run = { text, x, w: it.width || 0, size,
+        bold: /bold|black|heavy|semibold|demi/.test(fname),
+        italic: /italic|oblique/.test(fname) };
+      const line = lines.length ? lines[lines.length - 1] : null;
+      if (line && Math.abs(line.y - y) <= size * 0.35) {
+        line.runs.push(run);
+        line.x1 = Math.min(line.x1, x);
+        line.x2 = Math.max(line.x2, x + run.w);
+      } else {
+        lines.push({ y, x1: x, x2: x + run.w, size, runs: [run] });
+      }
+    });
+
+    const right = lines.reduce((m, l) => Math.max(m, l.x2), 0);
+    const paras = [];
+    let cur = null, prev = null;
+    for (const ln of lines) {
+      ln.runs.sort((a, b) => a.x - b.x);
+      if (!ln.runs.some(r => r.text.trim())) { prev = ln; cur = null; continue; }
+      const gap = prev ? prev.y - ln.y : 0;
+      const breakHere = !cur
+        || gap > ln.size * 1.8
+        || gap < -ln.size * 0.5
+        || Math.abs(ln.size - prev.size) > 1
+        || ln.x1 > prev.x1 + ln.size * 1.2
+        || prev.x2 < right - prev.size * 3;
+      if (breakHere) { cur = { size: ln.size, runs: [] }; paras.push(cur); }
+      else cur.runs.push({ text: ' ', size: ln.size, bold: false, italic: false });
+      let last = null;
+      for (const r of ln.runs) {
+        // a visible gap between two items on one line is a space the pdf left out
+        if (last && r.x - (last.x + last.w) > r.size * 0.15 && !/\s$/.test(last.text) && !/^\s/.test(r.text)) {
+          cur.runs.push({ text: ' ', size: r.size, bold: false, italic: false });
+        }
+        cur.runs.push(r);
+        last = r;
+      }
+      prev = ln;
+    }
+    return paras;
+  }
+
+  function paraXml(para){
+    // merge neighbours with the same style so the xml stays small
+    const merged = [];
+    for (const r of para.runs) {
+      const m = merged[merged.length - 1];
+      if (m && m.bold === r.bold && m.italic === r.italic && m.size === r.size) m.text += r.text;
+      else merged.push({ text: r.text, bold: r.bold, italic: r.italic, size: r.size });
+    }
+    const runs = merged.map(r =>
+      `<w:r><w:rPr>${r.bold ? '<w:b/>' : ''}${r.italic ? '<w:i/>' : ''}<w:sz w:val="${Math.round(r.size * 2)}"/></w:rPr><w:t xml:space="preserve">${xmlEsc(r.text)}</w:t></w:r>`
+    ).join('');
+    return `<w:p>${runs}</w:p>`;
+  }
+
+  function xmlEsc(s){
+    return s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]))
+            .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  }
+
+  // ---- a stored zip, by hand ----
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes){
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files){
+    const enc = new TextEncoder();
+    const le16 = v => [v & 255, (v >> 8) & 255];
+    const le32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+      const local = new Uint8Array([0x50,0x4b,3,4, ...le16(20), ...le16(0x0800), ...le16(0), ...le16(0), ...le16(0),
+        ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(name.length), ...le16(0)]);
+      parts.push(local, name, data);
+      central.push(new Uint8Array([0x50,0x4b,1,2, ...le16(20), ...le16(20), ...le16(0x0800), ...le16(0), ...le16(0), ...le16(0),
+        ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(name.length), ...le16(0), ...le16(0),
+        ...le16(0), ...le16(0), ...le32(0), ...le32(offset)]), name);
+      offset += local.length + name.length + data.length;
+    }
+    const cdSize = central.reduce((s, a) => s + a.length, 0);
+    const end = new Uint8Array([0x50,0x4b,5,6, ...le16(0), ...le16(0), ...le16(files.length), ...le16(files.length), ...le32(cdSize), ...le32(offset), ...le16(0)]);
+    return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  }
+
+  // ---- export: pdf. every page, with every edit, at true size ----
+
+  async function exportPdf(){
+    if (!state.pdf || state.printing) return;
+    commitActive();
+    state.printing = true;
+    els.saveAsBtn.disabled = true;
+    const root = els.printRoot;
+    root.innerHTML = '';
+    const urls = [];
+
+    try {
+      const total = state.pdf.numPages;
+      for (let n = 1; n <= total; n++) {
+        setTip(`preparing page ${n} / ${total}…`);
+        const pp = document.createElement('div');
+        pp.className = 'pp';
+        root.appendChild(pp);
+
+        const built = await buildPage(n, CSS_PX_PER_PT, pp, { raster: PRINT_RASTER, intent: 'print' });
+
+        if (n === 1) {
+          const wIn = (built.viewport.width / CSS_PX_PER_PT / 72).toFixed(3);
+          const hIn = (built.viewport.height / CSS_PX_PER_PT / 72).toFixed(3);
+          els.printStyle.textContent = `@page{ size:${wIn}in ${hIn}in; margin:0; }`;
+        }
+
+        // the raster becomes an image, so we don't hold a hundred canvases in memory
+        const blob = await new Promise(res => built.canvas.toBlob(res, 'image/png'));
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        const img = document.createElement('img');
+        img.src = url;
+        await new Promise(res => { img.onload = res; img.onerror = res; });
+        built.canvas.replaceWith(img);
+        built.canvas.width = 0; built.canvas.height = 0;
+
+        // keep only the edited lines in the print text layer
+        const edits = state.edits[n];
+        built.spans.forEach(span => {
+          if (edits && edits.has(span.dataset.i)) {
+            span.textContent = edits.get(span.dataset.i);
+            span.classList.add('edited');
+            fitSpan(span, CSS_PX_PER_PT);
+          } else {
+            span.remove();
+          }
+        });
+        if (!edits) built.textLayerDiv.remove();
+      }
+
+      setTip('opening the print dialog…');
+      await new Promise(r => setTimeout(r, 50));
+      window.print();
+    } catch(err){
+      console.error(err);
+      alert('Could not prepare the print. ' + (err && err.message ? err.message : ''));
+    } finally {
+      // the dialog is modal in most browsers, so this runs after it closes
+      setTimeout(() => {
+        root.innerHTML = '';
+        urls.forEach(u => URL.revokeObjectURL(u));
+        state.printing = false;
+        els.saveAsBtn.disabled = false;
+        setTip('click any line of the page to correct it');
+      }, 500);
+    }
+  }
+</script>
